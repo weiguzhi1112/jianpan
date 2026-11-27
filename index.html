@@ -7,6 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
 <style>
   :root{
@@ -316,6 +317,45 @@
   .modal-box{ background:var(--bg); padding:24px; max-width:360px; width:100%; }
   .modal-top{ display:flex; justify-content:flex-end; margin-bottom:10px; }
   .modal-actions{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:20px; }
+
+  /* --- v2 additions: order status / backup banner / zip report --- */
+  .orders-head, .order-row{ grid-template-columns:1.2fr 1fr 1fr 90px 76px 1.3fr; }
+  .st{ display:inline-block; font-size:11px; padding:1px 7px; border:1px solid var(--faint); border-radius:10px; color:var(--muted); white-space:nowrap; }
+  .st-pending{ border-color:#b7791f; color:#b7791f; }
+  .st-making{ border-color:#2b6cb0; color:#2b6cb0; }
+  .st-confirm{ border-color:#805ad5; color:#805ad5; }
+  .st-after{ border-color:#c0392b; color:#c0392b; }
+  .st-done{ border-color:var(--faint); color:var(--muted); }
+  .modal-status{ display:flex; align-items:center; justify-content:center; gap:10px; margin-top:16px; font-size:12.5px; color:var(--muted); }
+  .modal-status select{ max-width:140px; }
+  .backup-banner{ margin:0 6vw 12px 6vw; padding:10px 14px; border:1px solid var(--ink); font-size:12.5px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  .backup-banner .bb-text{ flex:1; min-width:220px; }
+  .zip-report{ margin-top:22px; border:1px solid var(--hair); padding:14px 16px; font-size:12.5px; }
+  .zip-report .zr-title{ font-size:11px; color:var(--muted); letter-spacing:.06em; margin-bottom:8px; }
+  .zip-report .zr-row{ display:flex; gap:8px; padding:3px 0; line-height:1.55; }
+  .zip-report .zr-mark{ width:14px; flex-shrink:0; font-family:var(--mono); }
+  .zip-report .zr-ok .zr-mark{ color:#2f855a; }
+  .zip-report .zr-warn .zr-mark{ color:#b7791f; }
+  .zip-report .zr-err .zr-mark{ color:#c0392b; }
+  .zip-report .zr-err{ color:var(--ink); font-weight:600; }
+  .zip-report .zr-sum{ margin-top:8px; padding-top:8px; border-top:1px solid var(--hair); color:var(--muted); }
+  .orders-head, .order-row{ grid-template-columns:1.2fr 1fr 1fr 90px 120px 1.3fr; }
+  .st-due{ font-size:11px; margin-top:2px; } .st-due.over{ color:#c0392b; } .st-due.soon{ color:#b7791f; }
+  .st-next{ font-size:15px; padding:0 4px; }
+  .modal-extra{ margin-top:14px; font-size:12.5px; color:var(--muted); display:flex; flex-direction:column; gap:10px; align-items:center; }
+  .modal-extra textarea{ width:100%; max-width:320px; font-family:var(--sans); font-size:12.5px; }
+  .modal-log{ font-size:11.5px; max-width:320px; text-align:center; line-height:1.6; }
+  body.priv .stat .v, body.priv .o-amt, body.priv .h-main, body.priv .paper, body.priv #custList, body.priv #ledgerWrap, body.priv .top-row{ filter:blur(7px); user-select:none; }
+  .list-row{ display:flex; gap:12px; align-items:center; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--hair); font-size:12.5px; }
+  #analysisBox{ margin-top:40px; }
+  .ana-head{ display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:14px; font-size:12.5px; }
+  .ana-head .on{ color:var(--ink); font-weight:600; border-bottom:1px solid var(--ink); }
+  .ana-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:28px; margin-top:18px; }
+  .ana-row{ display:grid; grid-template-columns:90px 1fr 80px; gap:10px; align-items:center; font-size:12px; padding:4px 0; }
+  .ana-k{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ana-bar{ height:6px; background:var(--surface); display:block; } .ana-bar i{ display:block; height:100%; background:var(--ink); }
+  .ana-v{ text-align:right; font-family:var(--mono); }
+  body.priv .ana-v{ filter:blur(7px); }
 </style>
 </head>
 <body>
@@ -543,6 +583,8 @@
               </select>
             </label>
             <label class="fl" style="grid-column:1/3;"><span class="fk">键盘名称</span><input type="text" id="skinName" placeholder="例如：雾白 / 夜航"></label>
+            <label class="fl"><span class="fk">承诺交付日（可选）</span><input type="date" id="dueDate"></label>
+            <label class="fl"><span class="fk">订单备注（可选）</span><input type="text" id="orderNote" placeholder="色号、字体、要改的细节…"></label>
           </div>
 
           <label class="fl" style="max-width:320px;">
@@ -570,10 +612,16 @@
             <label><input type="radio" name="paymode" value="credit"><span>赊账（先做后付）</span></label>
           </div>
 
+          <div style="display:flex; gap:16px; flex-wrap:wrap; margin-bottom:14px; align-items:flex-end;">
+            <label class="fl" style="max-width:150px;"><span class="fk">整单折扣 %（90 = 九折）</span><input type="number" id="discPct" placeholder="100" min="0" max="100"></label>
+            <label class="fl" style="max-width:110px;"><span class="fk">立减金额</span><input type="number" id="discOff" value="0" min="0"></label>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; padding-bottom:6px;"><input type="checkbox" id="discRound">抹零到整数</label>
+          </div>
           <label class="fl" style="max-width:220px;">
             <span class="fk">本次充值（可选）</span>
             <input type="number" id="topupInput" value="0" min="0">
           </label>
+          <button class="linklike" id="topupRulesBtn" style="margin-top:8px;">充值优惠规则：<span id="topupRulesLabel"></span></button>
           <div id="balancePreview" style="margin-top:10px; font-size:12px; color:var(--muted);"></div>
 
           <label class="fl" style="margin-top:18px;">
@@ -626,9 +674,17 @@
           <option value="credit">赊账</option>
           <option value="refund">退款</option>
         </select>
+        <select id="orderStatusFilter">
+          <option value="">全部状态</option>
+          <option value="pending">待设计</option>
+          <option value="making">制作中</option>
+          <option value="confirm">待确认</option>
+          <option value="done">已交付</option>
+          <option value="after">售后中</option>
+        </select>
       </div>
       <div class="orders-head">
-        <span>订单号</span><span>客户</span><span>键盘</span><span>金额</span><span>时间</span>
+        <span>订单号</span><span>客户</span><span>键盘</span><span>金额</span><span>状态</span><span>时间</span>
       </div>
       <div id="ordersList"></div>
     </div>
@@ -777,6 +833,8 @@
     <input type="file" id="zipInput" accept=".zip,.bds,.bdi" style="display:none;">
     <div id="zipStatus" style="font-size:11.5px;color:var(--muted);margin-top:10px;"></div>
 
+    <div id="zipReport"></div>
+
     <div id="zipFileList" style="margin-top:24px;"></div>
 
     <div id="zipExportWrap" style="display:none; margin-top:26px;">
@@ -868,13 +926,31 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="listOverlay"><div class="modal-box"><div class="modal-top"><button class="linklike" id="listClose">关闭</button></div><div id="listBody"></div></div></div>
+
 <div class="modal-overlay" id="modalOverlay">
   <div class="modal-box">
     <div class="modal-top">
       <button class="linklike" id="modalClose">关闭</button>
     </div>
     <div class="paper" id="modalPaper"></div>
+    <div class="modal-status" id="modalStatusWrap">订单状态
+      <select id="modalStatusSel">
+        <option value="pending">待设计</option>
+        <option value="making">制作中</option>
+        <option value="confirm">待确认</option>
+        <option value="done">已交付</option>
+        <option value="after">售后中</option>
+      </select>
+    </div>
+    <div class="modal-extra" id="modalExtra">
+      <label>交付日 <input type="date" id="modalDue"></label>
+      <textarea id="modalNote" rows="2" placeholder="订单备注（需求细节、色号、字体…）"></textarea>
+      <div class="modal-log" id="modalLog"></div>
+      <button class="btn" id="modalPaidBtn" style="display:none;">标记已收款</button>
+    </div>
     <div class="modal-actions">
+      <button class="btn ghost" id="modalPngBtn">保存为图片</button>
       <button class="btn ghost" id="modalPrintBtn">打印</button>
       <button class="btn ghost" id="modalCopyBtn">复制对账文本</button>
       <button class="btn ghost" id="modalRefundBtn">退款</button>
@@ -1778,8 +1854,20 @@ function renderDraftItems(){
   updateDraftTotal();
 }
 document.getElementById('addItemLine').addEventListener('click', ()=>{ draftItems.push({name:'', qty:1, price:0, cost:0}); renderDraftItems(); });
-function draftTotal(){ return draftItems.reduce((s,it)=>s+((parseFloat(it.qty)||1)*(parseFloat(it.price)||0)),0); }
-function updateDraftTotal(){ document.getElementById('draftTotal').textContent=fmt(draftTotal()); updateBalancePreview(); }
+function draftSubtotal(){ return draftItems.reduce((s,it)=>s+((parseFloat(it.qty)||1)*(parseFloat(it.price)||0)),0); }
+function discountAmount(){
+  const sub=draftSubtotal(); if(sub<=0) return 0;
+  const raw=document.getElementById('discPct').value;
+  const pct=raw===''?100:Math.min(100,Math.max(0,parseFloat(raw)||0));
+  const off=Math.max(0,parseFloat(document.getElementById('discOff').value)||0);
+  let fin=sub*pct/100-off;
+  if(document.getElementById('discRound').checked) fin=Math.floor(fin);
+  fin=Math.max(0,Math.min(sub,Math.round(fin*100)/100));
+  return Math.round((sub-fin)*100)/100;
+}
+function draftTotal(){ return Math.round((draftSubtotal()-discountAmount())*100)/100; }
+function discountLine(){ const d=discountAmount(); return d>0?[{name:'整单优惠',qty:1,price:-d,cost:0}]:[]; }
+function updateDraftTotal(){ const d=discountAmount(); document.getElementById('draftTotal').textContent=fmt(draftTotal())+(d>0?`（已优惠 ${fmt(d)}）`:''); updateBalancePreview(); }
 function updateBalancePreview(){
   const custId=document.getElementById('custSelect').value;
   const cust=customers.find(c=>c.id===custId);
@@ -1788,8 +1876,8 @@ function updateBalancePreview(){
   const total=draftTotal();
   const el=document.getElementById('balancePreview');
   if(!cust){ el.textContent = (mode==='balance'||mode==='credit') ? '未选择客户，无法从预存扣除或赊账' : ''; return; }
-  const newBal = cust.balance + topUp - ((mode==='balance'||mode==='credit') ? total : 0);
-  el.innerHTML = `当前余额 ${fmt(cust.balance)} → 本次${topUp>0?('充值 '+fmt(topUp)+'，'):''}${(mode==='balance'||mode==='credit')?('消费 '+fmt(total)+'，'):''}新余额 <b>${fmt(newBal)}</b>` +
+  const newBal = cust.balance + topUp + topupBonus(topUp) - ((mode==='balance'||mode==='credit') ? total : 0);
+  el.innerHTML = `当前余额 ${fmt(cust.balance)} → 本次${topUp>0?('充值 '+fmt(topUp)+(topupBonus(topUp)>0?'（赠送 '+fmt(topupBonus(topUp))+'）':'')+'，'):''}${(mode==='balance'||mode==='credit')?('消费 '+fmt(total)+'，'):''}新余额 <b>${fmt(newBal)}</b>` +
     (mode==='balance' && newBal<0 ? `<div class="warn-text">余额不足，选"赊账"可以先做后付</div>` : '') +
     (mode==='credit' && newBal<0 ? `<div class="warn-text">本单会计入欠款，欠 ${fmt(-newBal)}</div>` : '');
 }
@@ -1846,7 +1934,7 @@ function renderPaper(receipt, targetId){
       return `<div class="rline"><span class="c-name">${it.name||'未命名'}</span><span class="c-qty">${qty}</span><span class="c-price">${(it.price||0).toFixed(0)}</span><span class="c-amt">${fmt(qty*(it.price||0))}</span></div>`;
     }).join('')}
     <div class="rtotal"><span>合计</span><span>${fmt(receipt.total)}</span></div>
-    ${receipt.topUp>0?`<div class="rbal">本次充值 ${fmt(receipt.topUp)}</div>`:''}
+    ${receipt.topUp>0?`<div class="rbal">本次充值 ${fmt(receipt.topUp)}${receipt.bonus>0?'，赠送 '+fmt(receipt.bonus):''}</div>`:''}
     ${receipt.mode==='balance'?`<div class="rbal">预存扣除，余额 ${fmt(receipt.newBalance)}</div>`:''}
     ${receipt.mode==='credit'?`<div class="rbal">赊账，${receipt.newBalance<0?('欠款 '+fmt(-receipt.newBalance)):('余额 '+fmt(receipt.newBalance))}</div>`:''}
     ${receipt.mode==='cash'?`<div class="rbal">支付方式：现结</div>`:''}
@@ -1875,7 +1963,7 @@ document.getElementById('genReceiptBtn').addEventListener('click', async ()=>{
 
   if(mode==='balance'){
     if(!cust){ customAlert('请选择客户才能从预存扣除'); return; }
-    if(cust.balance+topUp < total){ customAlert('预存余额不足，可以改选"赊账"'); return; }
+    if(cust.balance+topUp+topupBonus(topUp) < total){ customAlert('预存余额不足，可以改选"赊账"'); return; }
   }
   if(mode==='credit' && !cust){ customAlert('赊账需要先选择客户，方便之后收款'); return; }
 
@@ -1883,7 +1971,7 @@ document.getElementById('genReceiptBtn').addEventListener('click', async ()=>{
   let newBalance=null;
   if(cust){
     cust.ledger = cust.ledger || [];
-    if(topUp>0){ cust.balance += topUp; cust.ledger.unshift({ts:Date.now(), type:'充值', amount:topUp, balanceAfter:cust.balance, orderNo}); }
+    if(topUp>0){ cust.balance += topUp; cust.ledger.unshift({ts:Date.now(), type:'充值', amount:topUp, balanceAfter:cust.balance, orderNo}); const bn=topupBonus(topUp); if(bn>0){ cust.balance += bn; cust.ledger.unshift({ts:Date.now(), type:'赠送', amount:bn, balanceAfter:cust.balance, orderNo}); } }
     if(mode==='balance'){ cust.balance -= total; cust.ledger.unshift({ts:Date.now(), type:'消费', amount:-total, balanceAfter:cust.balance, orderNo}); }
     if(mode==='credit'){ cust.balance -= total; cust.ledger.unshift({ts:Date.now(), type:'赊账', amount:-total, balanceAfter:cust.balance, orderNo}); }
     newBalance=cust.balance;
@@ -1892,8 +1980,9 @@ document.getElementById('genReceiptBtn').addEventListener('click', async ()=>{
 
   const receipt={
     id:'r'+Date.now(), orderNo, customerId:cust?cust.id:null, customerName:cust?cust.name:'',
-    system, skinName, items:[...draftItems], total, topUp, mode, newBalance, ts:Date.now(),
-    refunded:false, image:draftImage
+    system, skinName, items:[...draftItems, ...discountLine()], total, topUp, bonus:topupBonus(topUp), mode, newBalance, ts:Date.now(),
+    refunded:false, image:draftImage, status:'pending', statusLog:[{s:'pending',ts:Date.now()}],
+    due:document.getElementById('dueDate').value||'', note:document.getElementById('orderNote').value.trim(), paid:false
   };
   receipts.unshift(receipt);
   await storageSet('skin-receipts', receipts);
@@ -1901,10 +1990,14 @@ document.getElementById('genReceiptBtn').addEventListener('click', async ()=>{
   renderPaper(receipt);
   renderHist();
   renderCustSelect();
+  renderBackupBanner();
   draftItems=[]; draftImage=null; dropzone.innerHTML='点击上传预览图';
   renderDraftItems();
   document.getElementById('topupInput').value='0';
   document.getElementById('skinName').value='';
+  document.getElementById('dueDate').value=''; document.getElementById('orderNote').value='';
+  document.getElementById('discPct').value=''; document.getElementById('discOff').value='0'; document.getElementById('discRound').checked=false;
+  updateDraftTotal();
 });
 function refreshOrderViews(){
   renderHist();
@@ -1923,26 +2016,33 @@ function renderHist(){
     row.querySelector('.h-main').addEventListener('click', ()=>openReceiptModal(r));
     row.querySelector('.h-del').addEventListener('click', async (e)=>{
       e.stopPropagation();
-      if(!(await customConfirm(`删除订单 ${r.orderNo} 的记录？此操作不会自动调整客户余额。`))) return;
-      receipts = receipts.filter(x=>x.id!==r.id);
-      await storageSet('skin-receipts', receipts);
-      refreshOrderViews();
+      await deleteReceipt(r);
     });
     wrap.appendChild(row);
   });
 }
 function openReceiptModal(receipt){
   renderPaper(receipt, 'modalPaper');
+  wireModalExtra(receipt);
+  const stWrap=document.getElementById('modalStatusWrap'), stSel=document.getElementById('modalStatusSel');
+  if(receipt.mode==='refund'){ stWrap.style.display='none'; }
+  else {
+    stWrap.style.display='flex'; stSel.value=statusOf(receipt);
+    stSel.onchange=async ()=>{
+      setStatusLog(receipt, stSel.value); renderModalLog(receipt);
+      await storageSet('skin-receipts', receipts);
+      renderHist();
+      try{ renderOrdersList(); }catch(e){}
+      if(document.getElementById('view-dashboard').classList.contains('active')) renderDashboard();
+    };
+  }
   document.getElementById('modalOverlay').classList.add('open');
   const canRefund = receipt.mode!=='refund' && !receipt.refunded;
   const refundBtn=document.getElementById('modalRefundBtn');
   refundBtn.style.display = canRefund ? 'inline-flex' : 'none';
   refundBtn.onclick = ()=>{ refundReceipt(receipt); closeModal(); };
   document.getElementById('modalDeleteBtn').onclick = async ()=>{
-    if(!(await customConfirm(`删除订单 ${receipt.orderNo} 的记录？此操作不会自动调整客户余额。`))) return;
-    receipts = receipts.filter(x=>x.id!==receipt.id);
-    await storageSet('skin-receipts', receipts);
-    refreshOrderViews(); closeModal();
+    if(await deleteReceipt(receipt)) closeModal();
   };
   document.getElementById('modalPrintBtn').onclick = ()=>safePrint();
   document.getElementById('modalCopyBtn').onclick = async ()=>{
@@ -1968,7 +2068,7 @@ async function refundReceipt(r){
   await storageSet('skin-receipts', receipts);
   const orderNo = await nextOrderNo();
   const refund={ ...r, id:'r'+Date.now(), orderNo:'R-'+orderNo, total:-r.total,
-    items:r.items.map(it=>({...it, price:-it.price})), mode:'refund', ts:Date.now(), refunded:false };
+    items:r.items.map(it=>({...it, price:-it.price})), mode:'refund', ts:Date.now(), refunded:false, status:null };
   receipts.unshift(refund);
   await storageSet('skin-receipts', receipts);
   renderPaper(refund);
@@ -2162,9 +2262,11 @@ function renderOrdersList(){
   const q=(document.getElementById('orderSearch').value||'').trim().toLowerCase();
   const sysF=document.getElementById('orderSystemFilter').value;
   const modeF=document.getElementById('orderModeFilter').value;
+  const stF=document.getElementById('orderStatusFilter').value;
   let list = receipts.filter(r=>{
     if(sysF && r.system!==sysF) return false;
     if(modeF && r.mode!==modeF) return false;
+    if(stF && statusOf(r)!==stF) return false;
     if(q){
       const hay=(r.orderNo+' '+(r.customerName||'')+' '+(r.skinName||'')).toLowerCase();
       if(!hay.includes(q)) return false;
@@ -2183,15 +2285,18 @@ function renderOrdersList(){
       <span>${r.customerName||'散客'}</span>
       <span>${r.skinName||'-'}</span>
       <span class="o-amt">${fmt(r.total)}</span>
+      <span>${rowStatusHtml(r)}</span>
       <span>${new Date(r.ts).toLocaleString('zh-CN')}</span>
     `;
     row.addEventListener('click', ()=>openReceiptModal(r));
+    row.querySelectorAll('.st-next').forEach(b=>b.addEventListener('click', async e=>{ e.stopPropagation(); await advanceStatus(r); }));
     wrap.appendChild(row);
   });
 }
 document.getElementById('orderSearch').addEventListener('input', renderOrdersList);
 document.getElementById('orderSystemFilter').addEventListener('change', renderOrdersList);
 document.getElementById('orderModeFilter').addEventListener('change', renderOrdersList);
+document.getElementById('orderStatusFilter').addEventListener('change', renderOrdersList);
 
 
 /* ================= export / import ================= */
@@ -2199,6 +2304,7 @@ document.getElementById('orderModeFilter').addEventListener('change', renderOrde
 document.getElementById('wipeBtn').addEventListener('click', async ()=>{
   if(!(await customConfirm('清空所有数据？客户、小票、预存余额、勾选记录、商品库都会被删除，且无法恢复。建议先"导出数据"备份一份。'))) return;
   if(!(await customConfirm('再确认一次：真的要清空吗？'))) return;
+  await takeSnapshot();
   customers=[]; receipts=[]; checkedState={}; catalogItems=[]; orderCounter=0;
   await storageSet('skin-customers', customers);
   await storageSet('skin-receipts', receipts);
@@ -2213,7 +2319,7 @@ document.getElementById('wipeBtn').addEventListener('click', async ()=>{
   customAlert('已清空');
 });
 document.getElementById('exportBtn').addEventListener('click', ()=>{
-  const payload={ version:1, exportedAt:new Date().toISOString(), customers, receipts, checklist:checkedState, orderCounter, catalogItems };
+  const payload={ version:1, exportedAt:new Date().toISOString(), customers, receipts, checklist:checkedState, orderCounter, catalogItems, topupRules };
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob); const a=document.createElement('a');
   a.href=url; a.download='键盘皮肤工作室-备份-'+todayStr()+'.json'; document.body.appendChild(a); a.click();
@@ -2227,17 +2333,21 @@ document.getElementById('importFile').addEventListener('change', ()=>{
     try{
       const data=JSON.parse(e.target.result);
       if(!(await customConfirm('导入将覆盖当前的客户、小票与勾选记录，确定继续吗？'))) return;
+      await takeSnapshot();
       customers = data.customers || [];
       receipts = data.receipts || [];
       checkedState = data.checklist || {};
       orderCounter = data.orderCounter || 0;
       catalogItems = data.catalogItems || [];
+      topupRules = data.topupRules || []; await storageSet('topup-rules', topupRules); renderRulesLabel();
       await storageSet('skin-customers', customers);
       await storageSet('skin-receipts', receipts);
       await storageSet('structure-checklist', checkedState);
       await storageSet('skin-order-counter', orderCounter);
       await storageSet('skin-catalog', catalogItems);
       renderTree(); renderCustSelect(); renderCustomerList(); renderHist(); renderCatalogList(); renderCatalogQuickSelect();
+      backupMeta.lastBackup=Date.now(); await storageSet('backup-meta', backupMeta); renderBackupBanner();
+      try{ renderOrdersList(); }catch(e){}
       customAlert('导入完成');
     }catch(err){ customAlert('文件格式不对，导入失败'); }
   };
@@ -2280,11 +2390,15 @@ function renderDashboard(){
   const totalOrders=realReceipts.length;
   const totalRevenue=receipts.reduce((s,r)=>s+r.total,0); // refunds are negative, net automatically
   const totalBalance=customers.reduce((s,c)=>s+(c.balance>0?c.balance:0),0);
+  const activeOrders=realReceipts.filter(r=>!r.refunded && ['pending','making','confirm','after'].includes(statusOf(r))).length;
+  const dueNow=realReceipts.filter(r=>{ const d=dueInfo(r); return d!==null && d<=0; }).length;
   const totalDebt=customers.reduce((s,c)=>s+(c.balance<0?-c.balance:0),0);
   const totalProfit=realReceipts.reduce((s,r)=>s+r.items.reduce((s2,it)=>s2+((it.qty||1)*((it.price||0)-(it.cost||0))),0),0);
   document.getElementById('statRow').innerHTML=`
     <div class="stat"><div class="v">${totalCustomers}</div><div class="k">客户数</div></div>
     <div class="stat"><div class="v">${totalOrders}</div><div class="k">订单数</div></div>
+    <div class="stat"><div class="v">${activeOrders}</div><div class="k">进行中订单</div></div>
+    <div class="stat"><div class="v">${dueNow}</div><div class="k">今日到期 / 已逾期</div></div>
     <div class="stat"><div class="v">${fmt(totalRevenue)}</div><div class="k">净收入</div></div>
     <div class="stat"><div class="v">${fmt(totalProfit)}</div><div class="k">净利润（有成本记录的部分）</div></div>
     <div class="stat"><div class="v">${fmt(totalBalance)}</div><div class="k">预存总额</div></div>
@@ -2330,6 +2444,7 @@ function renderDashboard(){
     ? '<div style="font-size:12.5px;color:var(--faint);">暂无数据</div>'
     : top.map((t,i)=>`<div class="top-row"><span><span class="rank">0${i+1}</span>${t[0]}</span><span>${fmt(t[1])}</span></div>`).join('');
 }
+{ const _rd=renderDashboard; renderDashboard=function(){ _rd(); renderAnalysis(); }; }
 document.querySelector('.navitem[data-view="dashboard"]').addEventListener('click', renderDashboard);
 document.querySelector('.navitem[data-view="layouts"]').addEventListener('click', ()=>renderLayoutStage());
 
@@ -2526,6 +2641,7 @@ zipInput.addEventListener('change', async ()=>{
 });
 function renderZipFileList(){
   const wrap=document.getElementById('zipFileList'); wrap.innerHTML='';
+  validateZip();
   if(!zipInstance) return;
   const paths = Object.keys(zipInstance.files).filter(p=>!zipInstance.files[p].dir).sort();
   paths.forEach(path=>{
@@ -2744,16 +2860,376 @@ function renderLayoutStage(){
   stage.appendChild(board);
 }
 
+/* ================= v2: order status ================= */
+const ORDER_STATUS=[{k:'pending',t:'待设计'},{k:'making',t:'制作中'},{k:'confirm',t:'待确认'},{k:'done',t:'已交付'},{k:'after',t:'售后中'}];
+function statusOf(r){ return r.mode==='refund' ? null : (r.status||'done'); } // old orders without status count as delivered
+function statusLabel(k){ const s=ORDER_STATUS.find(x=>x.k===k); return s?s.t:''; }
+
+/* ================= v2: backup reminder ================= */
+let backupMeta={lastBackup:0}, backupDismissed=false;
+function unbackedCount(){ return receipts.filter(r=>r.ts>backupMeta.lastBackup).length; }
+function renderBackupBanner(){
+  let el=document.getElementById('backupBanner');
+  if(!el){
+    el=document.createElement('div'); el.id='backupBanner'; el.className='backup-banner';
+    const mh=document.querySelector('.masthead'); mh.insertAdjacentElement('afterend', el);
+  }
+  const n=unbackedCount();
+  const days=backupMeta.lastBackup ? Math.floor((Date.now()-backupMeta.lastBackup)/86400000) : null;
+  const need = n>0 && !backupDismissed && (days===null || days>=7 || n>=5);
+  if(!need){ el.style.display='none'; return; }
+  const when = days===null ? '从未备份过' : (days===0 ? '上次备份是今天' : `上次备份是 ${days} 天前`);
+  el.style.display='flex';
+  el.innerHTML=`<span class="bb-text">有 ${n} 张小票还没备份（${when}）。数据只存在这台设备的浏览器里，清缓存或换设备就会丢，建议现在导出一份。</span>
+    <button class="btn" id="bbExport">立即导出</button><button class="linklike" id="bbLater">稍后</button>`;
+  document.getElementById('bbExport').onclick=()=>document.getElementById('exportBtn').click();
+  document.getElementById('bbLater').onclick=()=>{ backupDismissed=true; renderBackupBanner(); };
+}
+document.getElementById('exportBtn').addEventListener('click', async ()=>{
+  backupMeta.lastBackup=Date.now();
+  await storageSet('backup-meta', backupMeta);
+  renderBackupBanner();
+});
+
+/* ================= v2: skin package validator ================= */
+let zipValidateTok=0;
+function escHtml(t){ return String(t).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function decodeText(buf){
+  const u=new Uint8Array(buf);
+  if(u[0]===0xFF && u[1]===0xFE) return new TextDecoder('utf-16le').decode(u);
+  if(u[0]===0xFE && u[1]===0xFF) return new TextDecoder('utf-16be').decode(u);
+  try{ return new TextDecoder('utf-8',{fatal:true}).decode(u); }catch(e){}
+  try{ return new TextDecoder('gbk').decode(u); }catch(e){ return ''; }
+}
+function currentZipPaths(){
+  const set=new Set(Object.keys(zipInstance.files).filter(p=>!zipInstance.files[p].dir));
+  Object.entries(zipPending).forEach(([orig,pd])=>{ if(pd.targetPath!==orig) set.delete(orig); set.add(pd.targetPath); });
+  return [...set];
+}
+async function zipText(path){
+  const pd=Object.values(zipPending).find(x=>x.targetPath===path);
+  let buf=null;
+  if(pd) buf=await pd.file.arrayBuffer();
+  else if(zipInstance.files[path]) buf=await zipInstance.files[path].async('arraybuffer');
+  return buf ? decodeText(buf) : null;
+}
+async function validateZip(){
+  const box=document.getElementById('zipReport');
+  const tok=++zipValidateTok;
+  if(!zipInstance){ box.innerHTML=''; return; }
+  const paths=currentZipPaths();
+  const items=[]; const add=(lv,msg)=>items.push({lv,msg});
+  const segsOf=p=>p.split('/');
+  const lowerSeg=p=>segsOf(p).map(x=>x.toLowerCase());
+  const base=p=>segsOf(p).pop().toLowerCase();
+
+  const junk=paths.filter(p=>/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db)/i.test(p) || /(^|\/)\._/.test(p));
+  if(junk.length) add('warn',`包里有 ${junk.length} 个系统垃圾文件（__MACOSX / .DS_Store 之类），建议删掉再打包`);
+
+  // locate every res folder
+  const resBases=new Set();
+  paths.forEach(p=>{ const sg=lowerSeg(p); const i=sg.indexOf('res'); if(i>=0 && i<sg.length-1) resBases.add(segsOf(p).slice(0,i).join('/')); });
+  if(resBases.size===0){
+    add('err','没找到 res 文件夹，这个包的结构不对');
+  } else {
+    const isDual = paths.some(p=>lowerSeg(p).includes('dark')) && paths.some(p=>lowerSeg(p).includes('light'));
+    add('ok', `识别为${isDual?'双色（含 dark / light）':'单色'}底包，找到 ${resBases.size} 个 res 文件夹`);
+
+    // per-res checks
+    for(const b of resBases){
+      const prefix=b?b+'/res/':'res/';
+      const label=b?`${b}/res`:'res';
+      const files=paths.filter(p=>p.toLowerCase().startsWith(prefix.toLowerCase())).map(p=>p.slice(prefix.length));
+      const names=new Set(files.map(f=>f.split('/').pop().toLowerCase()));
+      const cssFile=files.find(f=>f.toLowerCase()==='default.css');
+      if(!cssFile) add('err',`${label} 里缺少 default.css`);
+      if(!names.has('anim.ini')) add('warn',`${label} 里没有 anim.ini（没有动效可忽略）`);
+      if(![...names].some(n=>n.endsWith('.png'))) add('err',`${label} 里没有任何 .png 图片`);
+      const root=b?b+'/':'';
+      ['land','port'].forEach(d=>{
+        if(!paths.some(p=>p.toLowerCase().startsWith((root+d+'/').toLowerCase()))) add('warn',`${b||'根目录'} 下缺少 ${d} 文件夹`);
+      });
+      // files named in default.css but absent from res
+      if(cssFile){
+        const txt=await zipText(prefix+cssFile);
+        if(tok!==zipValidateTok) return;
+        if(txt){
+          const refs=[...new Set((txt.match(/[\w\-\u4e00-\u9fa5.]+\.(png|jpg|ogg|aiff|til)/gi)||[]).map(x=>x.toLowerCase()))];
+          const missing=refs.filter(r=>!names.has(r));
+          if(missing.length) add('warn',`${label}/default.css 里提到了 ${missing.length} 个 res 中找不到的文件：${missing.slice(0,6).join('、')}${missing.length>6?' 等':''}`);
+        }
+      }
+    }
+
+    // dark vs light consistency
+    if(isDual){
+      const side=key=>[...resBases].filter(b=>lowerSeg(b+'/x').includes(key));
+      const d=side('dark'), l=side('light');
+      if(d.length&&!l.length) add('err','有 dark 的 res，但找不到 light 的 res');
+      else if(l.length&&!d.length) add('err','有 light 的 res，但找不到 dark 的 res');
+      else if(d.length&&l.length){
+        const list=bs=>new Set(paths.filter(p=>p.toLowerCase().startsWith((bs+'/res/').toLowerCase())).map(p=>p.slice(bs.length+5).toLowerCase()));
+        const A=list(d[0]), B=list(l[0]);
+        const onlyD=[...A].filter(x=>!B.has(x)), onlyL=[...B].filter(x=>!A.has(x));
+        if(onlyD.length||onlyL.length){
+          const parts=[];
+          if(onlyD.length) parts.push(`只在 dark 有：${onlyD.slice(0,4).join('、')}${onlyD.length>4?' 等':''}`);
+          if(onlyL.length) parts.push(`只在 light 有：${onlyL.slice(0,4).join('、')}${onlyL.length>4?' 等':''}`);
+          add('warn',`dark 和 light 的 res 文件不一致（${parts.join('；')}）`);
+        } else add('ok','dark 与 light 的 res 文件清单一致');
+      }
+    }
+
+    // demo / info
+    if(!paths.some(p=>base(p)==='demo.png')) add('warn','没找到 demo.png 预览图');
+    const infos=paths.filter(p=>base(p)==='info.txt');
+    if(infos.length===0) add('err','没找到 Info.txt');
+    else{
+      let flagged=false;
+      for(const ip of infos){
+        const txt=await zipText(ip);
+        if(tok!==zipValidateTok) return;
+        const m=txt && txt.match(/SupportDarkMode\s*=\s*(\d)/i);
+        if(!m) continue;
+        flagged=true;
+        const v=m[1];
+        if(!isDual && v!=='0') add('err',`${ip} 里 SupportDarkMode=${v}，单色底包必须改成 0`);
+        else if(!isDual) add('ok',`${ip} 的 SupportDarkMode=0`);
+        else if(v==='0') add('warn',`${ip} 的 SupportDarkMode=0，双色底包请确认夜间模式是否需要开启`);
+        else add('ok',`${ip} 的 SupportDarkMode=${v}`);
+      }
+      if(!flagged) add('ok','Info.txt 里没有 SupportDarkMode 字段，不用改');
+    }
+  }
+
+  if(tok!==zipValidateTok) return;
+  const nErr=items.filter(i=>i.lv==='err').length, nWarn=items.filter(i=>i.lv==='warn').length;
+  const order={err:0,warn:1,ok:2};
+  items.sort((a,b)=>order[a.lv]-order[b.lv]);
+  const mark={err:'✕',warn:'!',ok:'✓'};
+  box.innerHTML=`<div class="zip-report"><div class="zr-title">底包自动校验</div>
+    ${items.map(i=>`<div class="zr-row zr-${i.lv}"><span class="zr-mark">${mark[i.lv]}</span><span>${escHtml(i.msg)}</span></div>`).join('')}
+    <div class="zr-sum">${nErr?`${nErr} 个必须处理的问题`:'没有必须处理的问题'}${nWarn?`，${nWarn} 个需要留意`:''}。替换文件后会自动重新校验。</div></div>`;
+}
+
+/* ================= v3: due dates, status log, paid, trash, snapshots, privacy, png ================= */
+let trash=[];
+function setStatusLog(r,k){ r.status=k; (r.statusLog=r.statusLog||[]).push({s:k,ts:Date.now()}); }
+async function advanceStatus(r){
+  const nxt={pending:'making',making:'confirm',confirm:'done'}[statusOf(r)]; if(!nxt) return;
+  setStatusLog(r,nxt); await storageSet('skin-receipts',receipts);
+  renderOrdersList(); renderHist();
+  if(document.getElementById('view-dashboard').classList.contains('active')) renderDashboard();
+}
+function dueInfo(r){
+  const k=statusOf(r); if(!r.due||!k||k==='done'||r.refunded) return null;
+  return Math.round((new Date(r.due+'T00:00:00')-new Date(new Date().toDateString()))/86400000);
+}
+function rowStatusHtml(r){
+  const k=statusOf(r); if(!k) return '-';
+  let h=`<span class="st st-${k}">${statusLabel(k)}</span>`;
+  const nxt={pending:'making',making:'confirm',confirm:'done'}[k];
+  if(nxt) h+=` <button class="linklike st-next" title="推进到「${statusLabel(nxt)}」">›</button>`;
+  const d=dueInfo(r);
+  if(d!==null){ if(d<0) h+=`<div class="st-due over">逾期 ${-d} 天</div>`; else if(d<=2) h+=`<div class="st-due soon">${d===0?'今天交付':d+' 天内交付'}</div>`; }
+  if(r.mode==='credit' && !r.paid && !r.refunded) h+='<div class="st-due over">未收款</div>';
+  return h;
+}
+function renderModalLog(r){
+  const f=t=>new Date(t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  document.getElementById('modalLog').textContent=(r.statusLog||[]).map(x=>statusLabel(x.s)+' '+f(x.ts)).join(' → ');
+}
+function wireModalExtra(r){
+  const ex=document.getElementById('modalExtra');
+  document.getElementById('modalPngBtn').onclick=async ()=>{
+    try{
+      const cv=await html2canvas(document.getElementById('modalPaper'),{scale:2,backgroundColor:'#ffffff'});
+      const a=document.createElement('a'); a.href=cv.toDataURL('image/png'); a.download=r.orderNo+'.png';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }catch(e){ customAlert('图片生成失败，可以先用打印另存为 PDF'); }
+  };
+  if(r.mode==='refund'){ ex.style.display='none'; return; }
+  ex.style.display='flex';
+  const due=document.getElementById('modalDue'), note=document.getElementById('modalNote');
+  due.value=r.due||''; note.value=r.note||'';
+  due.onchange=async ()=>{ r.due=due.value; await storageSet('skin-receipts',receipts); try{ renderOrdersList(); }catch(e){} };
+  note.onchange=async ()=>{ r.note=note.value; await storageSet('skin-receipts',receipts); };
+  renderModalLog(r);
+  const pb=document.getElementById('modalPaidBtn');
+  pb.style.display=(r.mode==='credit' && !r.paid && !r.refunded && r.customerId)?'inline-flex':'none';
+  pb.onclick=async ()=>{
+    const c=customers.find(x=>x.id===r.customerId); if(!c) return;
+    if(!(await customConfirm(`确认已收到「${c.name}」的 ${fmt(r.total)}？会冲销对应欠款并记入流水。`))) return;
+    c.balance+=r.total; c.ledger=c.ledger||[];
+    c.ledger.unshift({ts:Date.now(),type:'收款',amount:r.total,balanceAfter:c.balance,orderNo:r.orderNo});
+    r.paid=true;
+    await storageSet('skin-customers',customers); await storageSet('skin-receipts',receipts);
+    refreshOrderViews(); closeModal();
+  };
+}
+
+/* snapshots */
+async function takeSnapshot(){
+  try{
+    const snaps=(await storageGet('snapshots'))||[];
+    snaps.unshift({ts:Date.now(), data:{customers, receipts:receipts.map(r=>({...r,image:null})), checkedState, orderCounter, catalogItems}});
+    snaps.length=Math.min(snaps.length,5);
+    await storageSet('snapshots',snaps);
+  }catch(e){}
+}
+function openList(title, html){ document.getElementById('listBody').innerHTML=`<div class="cap-line" style="margin-bottom:8px;">${title}</div>${html}`; document.getElementById('listOverlay').classList.add('open'); }
+document.getElementById('listClose').addEventListener('click',()=>document.getElementById('listOverlay').classList.remove('open'));
+document.getElementById('listOverlay').addEventListener('click',e=>{ if(e.target.id==='listOverlay') e.currentTarget.classList.remove('open'); });
+async function openSnapshots(){
+  const snaps=(await storageGet('snapshots'))||[];
+  openList('自动快照（最近 5 个，不含预览图片）', snaps.length? snaps.map((sn,i)=>`<div class="list-row"><span>${new Date(sn.ts).toLocaleString('zh-CN')} · ${sn.data.receipts.length} 张小票 · ${sn.data.customers.length} 位客户</span><button class="linklike" data-i="${i}">恢复</button></div>`).join('') : '<div style="font-size:12.5px;color:var(--faint);padding:12px 0;">还没有快照。导入、清空、删除订单前会自动生成。</div>');
+  document.querySelectorAll('#listBody button[data-i]').forEach(b=>b.onclick=async ()=>{
+    const sn=snaps[+b.dataset.i];
+    if(!(await customConfirm('恢复到这个快照？当前数据会先自动存一份快照，可以再退回来。'))) return;
+    await takeSnapshot();
+    const imgs={}; receipts.forEach(r=>{ if(r.image) imgs[r.id]=r.image; });
+    const d=sn.data;
+    customers=d.customers; receipts=d.receipts.map(r=>({...r,image:imgs[r.id]||null})); checkedState=d.checkedState||{}; orderCounter=d.orderCounter||0; catalogItems=d.catalogItems||[];
+    await storageSet('skin-customers',customers); await storageSet('skin-receipts',receipts); await storageSet('structure-checklist',checkedState);
+    await storageSet('skin-order-counter',orderCounter); await storageSet('skin-catalog',catalogItems);
+    renderTree(); renderCustSelect(); renderCustomerList(); renderHist(); renderCatalogList(); renderCatalogQuickSelect(); renderBackupBanner();
+    try{ renderOrdersList(); }catch(e){}
+    document.getElementById('listOverlay').classList.remove('open'); customAlert('已恢复');
+  });
+}
+
+/* trash */
+async function deleteReceipt(r){
+  if(!(await customConfirm(`删除订单 ${r.orderNo}？会先放进回收站，30 天内可以恢复。`))) return false;
+  await takeSnapshot();
+  let reversed=false;
+  const c=r.customerId && customers.find(x=>x.id===r.customerId);
+  if(c && r.mode!=='refund' && !r.refunded && (r.mode==='balance' || (r.mode==='credit' && !r.paid))){
+    if(await customConfirm(`这张小票是${r.mode==='credit'?'赊账':'预存扣除'}，要不要同时把 ${fmt(r.total)} 冲回「${c.name}」的余额？`)){
+      c.balance+=r.total; c.ledger=c.ledger||[];
+      c.ledger.unshift({ts:Date.now(),type:'删除冲回',amount:r.total,balanceAfter:c.balance,orderNo:r.orderNo});
+      reversed=true; await storageSet('skin-customers',customers);
+    }
+  }
+  trash.unshift({receipt:r, deletedAt:Date.now(), reversed});
+  receipts=receipts.filter(x=>x.id!==r.id);
+  await storageSet('skin-trash',trash); await storageSet('skin-receipts',receipts);
+  refreshOrderViews(); renderBackupBanner();
+  return true;
+}
+function openTrash(){
+  openList('回收站（保留 30 天）', trash.length? trash.map((t,i)=>`<div class="list-row"><span>${t.receipt.orderNo} · ${t.receipt.customerName||'散客'} · ${fmt(t.receipt.total)}<br><span style="color:var(--faint);font-size:11px;">删除于 ${new Date(t.deletedAt).toLocaleString('zh-CN')}${t.reversed?' · 已冲回余额':''}</span></span><span><button class="linklike" data-r="${i}">恢复</button> · <button class="linklike" data-d="${i}">彻底删除</button></span></div>`).join('') : '<div style="font-size:12.5px;color:var(--faint);padding:12px 0;">回收站是空的</div>');
+  document.querySelectorAll('#listBody button[data-r]').forEach(b=>b.onclick=async ()=>{
+    const i=+b.dataset.r, t=trash[i], r=t.receipt;
+    if(t.reversed && r.customerId){
+      const c=customers.find(x=>x.id===r.customerId);
+      if(c){ c.balance-=r.total; c.ledger=c.ledger||[]; c.ledger.unshift({ts:Date.now(),type:'恢复扣回',amount:-r.total,balanceAfter:c.balance,orderNo:r.orderNo}); await storageSet('skin-customers',customers); }
+    }
+    receipts.push(r); receipts.sort((a,b)=>b.ts-a.ts); trash.splice(i,1);
+    await storageSet('skin-trash',trash); await storageSet('skin-receipts',receipts);
+    refreshOrderViews(); openTrash();
+  });
+  document.querySelectorAll('#listBody button[data-d]').forEach(b=>b.onclick=async ()=>{
+    if(!(await customConfirm('彻底删除后无法恢复，确定吗？'))) return;
+    trash.splice(+b.dataset.d,1); await storageSet('skin-trash',trash); openTrash();
+  });
+}
+
+/* top links: trash / snapshots / privacy */
+(function(){
+  const ref=document.getElementById('themeBtn');
+  const mk=(id,label,svg,fn)=>{ const d=document.createElement('div'); d.className='toplink'; d.id=id; d.innerHTML=`<svg class="icon" viewBox="0 0 24 24">${svg}</svg><span>${label}</span>`; d.addEventListener('click',fn); ref.parentNode.insertBefore(d,ref); return d; };
+  mk('trashBtn','回收站','<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-8 0 1 13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-13"/>',openTrash);
+  mk('snapBtn','快照','<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>',openSnapshots);
+  mk('privBtn','隐私模式','<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',async ()=>{
+    const on=document.body.classList.toggle('priv');
+    document.querySelector('#privBtn span').textContent = on ? '关闭隐私模式' : '隐私模式';
+    await storageSet('ui-priv', on);
+  });
+})();
+
+/* ================= v4: discount, top-up bonus, analysis, csv ================= */
+let topupRules=[];
+function topupBonus(amt){ let b=0, best=-1; topupRules.forEach(r=>{ if(amt>=r.min && r.min>best){ best=r.min; b=r.bonus; } }); return b; }
+function renderRulesLabel(){ document.getElementById('topupRulesLabel').textContent = topupRules.length ? topupRules.map(r=>`充${r.min}送${r.bonus}`).join(' / ') : '未设置（点击设置）'; }
+document.getElementById('topupRulesBtn').addEventListener('click', async ()=>{
+  const v=await customPrompt('格式：充值金额:赠送金额，逗号分隔。例如 200:20, 500:60, 1000:150（留空 = 不赠送）', topupRules.map(r=>r.min+':'+r.bonus).join(', '));
+  if(v===null) return;
+  const rules=[];
+  for(const part of v.split(/[,，]/)){
+    const t=part.trim(); if(!t) continue;
+    const m=t.match(/^(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)$/);
+    if(!m){ customAlert('格式不对：'+t); return; }
+    rules.push({min:+m[1], bonus:+m[2]});
+  }
+  topupRules=rules; await storageSet('topup-rules',rules); renderRulesLabel(); updateBalancePreview();
+});
+['discPct','discOff'].forEach(id=>document.getElementById(id).addEventListener('input',updateDraftTotal));
+document.getElementById('discRound').addEventListener('change',updateDraftTotal);
+
+let anaRange='month';
+function inAnaRange(ts){ const d=new Date(ts), n=new Date(); if(anaRange==='all') return true; if(anaRange==='year') return d.getFullYear()===n.getFullYear(); return d.getFullYear()===n.getFullYear() && d.getMonth()===n.getMonth(); }
+function barList(map,n){
+  const arr=Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,n);
+  const mx=Math.max(1,...arr.map(x=>Math.abs(x[1])));
+  return arr.length ? arr.map(([k,v])=>`<div class="ana-row"><span class="ana-k" title="${escHtml(k)}">${escHtml(k)}</span><span class="ana-bar"><i style="width:${Math.max(2,Math.abs(v)/mx*100)}%"></i></span><span class="ana-v">${fmt(v)}</span></div>`).join('') : '<div style="font-size:12.5px;color:var(--faint);">暂无数据</div>';
+}
+function renderAnalysis(){
+  let box=document.getElementById('analysisBox');
+  if(!box){ box=document.createElement('div'); box.id='analysisBox'; document.getElementById('view-dashboard').appendChild(box); }
+  const list=receipts.filter(r=>inAnaRange(r.ts));
+  const real=list.filter(r=>r.mode!=='refund');
+  const rev=list.reduce((s,r)=>s+r.total,0);
+  const bySys={}, byItem={}, byCust={};
+  list.forEach(r=>{
+    bySys[r.system||'未填']=(bySys[r.system||'未填']||0)+r.total;
+    byCust[r.customerName||'散客']=(byCust[r.customerName||'散客']||0)+r.total;
+    r.items.forEach(it=>{ const k=it.name||'未命名'; byItem[k]=(byItem[k]||0)+(it.qty||1)*(it.price||0); });
+  });
+  const cnt={}; receipts.filter(r=>r.mode!=='refund' && r.customerId).forEach(r=>cnt[r.customerId]=(cnt[r.customerId]||0)+1);
+  const buyers=Object.keys(cnt).length, repeat=Object.values(cnt).filter(v=>v>=2).length;
+  const tab=(k,t)=>`<button class="linklike ${anaRange===k?'on':''}" data-r="${k}">${t}</button>`;
+  box.innerHTML=`<div class="cap-line">经营分析</div>
+    <div class="ana-head">${tab('month','本月')}${tab('year','今年')}${tab('all','全部')}<span style="flex:1"></span><button class="linklike" id="csvBtn">导出订单 CSV</button></div>
+    <div class="stat-row"><div class="stat"><div class="v">${fmt(rev)}</div><div class="k">净收入</div></div>
+      <div class="stat"><div class="v">${real.length}</div><div class="k">订单数</div></div>
+      <div class="stat"><div class="v">${real.length?fmt(real.reduce((s,r)=>s+r.total,0)/real.length):'-'}</div><div class="k">客单价</div></div>
+      <div class="stat"><div class="v">${buyers?Math.round(repeat/buyers*100)+'%':'-'}</div><div class="k">复购率（全部时间，${repeat}/${buyers} 位客户）</div></div></div>
+    <div class="ana-grid"><div><div class="cap-line">按系统</div>${barList(bySys,6)}</div>
+      <div><div class="cap-line">按商品</div>${barList(byItem,6)}</div>
+      <div><div class="cap-line">客户消费排行</div>${barList(byCust,5)}</div></div>`;
+  box.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ anaRange=b.dataset.r; renderAnalysis(); });
+  document.getElementById('csvBtn').onclick=exportCsv;
+}
+function exportCsv(){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const head=['订单号','日期','客户','系统','键盘','支付方式','状态','金额','成本','利润','交付日','备注'];
+  const modeT={cash:'现结',balance:'预存扣除',credit:'赊账',refund:'退款'};
+  const rows=receipts.map(r=>{
+    const cost=r.items.reduce((s,it)=>s+(it.qty||1)*(it.cost||0),0);
+    return [r.orderNo,new Date(r.ts).toLocaleString('zh-CN'),r.customerName||'散客',r.system||'',r.skinName||'',modeT[r.mode]||r.mode,statusLabel(statusOf(r)||'')||'',r.total,cost,r.total-cost,r.due||'',r.note||''].map(q).join(',');
+  });
+  const blob=new Blob(['\ufeff'+head.map(q).join(',')+'\n'+rows.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='订单明细-'+todayStr()+'.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(a.href);
+}
+
 /* --- init --- */
 (async ()=>{
   const c=await storageGet('skin-customers'); if(c) customers=c;
   const r=await storageGet('skin-receipts'); if(r) receipts=r;
   const oc=await storageGet('skin-order-counter'); if(oc) orderCounter=oc;
   const cat=await storageGet('skin-catalog'); if(cat) catalogItems=cat;
+  const bm=await storageGet('backup-meta'); if(bm) backupMeta=bm;
+  const tru=await storageGet('topup-rules'); if(tru) topupRules=tru; renderRulesLabel();
+  const tr=await storageGet('skin-trash'); if(tr) trash=tr.filter(t=>Date.now()-t.deletedAt<30*86400000);
+  if(await storageGet('ui-priv')){ document.body.classList.add('priv'); document.querySelector('#privBtn span').textContent='关闭隐私模式'; }
+  { const sn=(await storageGet('snapshots'))||[]; if(receipts.length && (!sn.length || Date.now()-sn[0].ts>6*3600000)) await takeSnapshot(); }
   const theme=await storageGet('ui-theme');
   if(theme==='dark'){ document.body.classList.add('dark'); document.getElementById('themeLabel').textContent='浅色模式'; }
   renderCustSelect(); renderDraftItems(); renderHist(); renderCostItems(); updatePricing(); renderCatalogQuickSelect();
   document.getElementById('paperView').innerHTML = '<div style="text-align:center;color:var(--muted);font-size:12px;padding:60px 0;">小票会显示在这里</div>';
+  renderBackupBanner();
 })();
 </script>
 </body>
